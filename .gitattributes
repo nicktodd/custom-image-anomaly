@@ -1,0 +1,2 @@
+docker/anomaly_model/serve text eol=lf
+docker/anomaly_model/train text eol=lf

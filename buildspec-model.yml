@@ -1,21 +1,22 @@
 version: 0.2
 
+# Runs the SageMaker training job and produces the parameter file for the deploy stage.
+# IMAGE_REPO_URI, SAGEMAKER_ROLE_ARN, MODEL_BUCKET and TRAINING_INSTANCE_TYPE are set on
+# the CodeBuild project; IMAGE_TAG is passed in by the pipeline (the Git commit ID).
+
 phases:
   install:
     runtime-versions:
-      python: 3.8
+      python: 3.12
     commands:
-      - pip install sagemaker
- 
+      - pip install --quiet boto3
+
   build:
     commands:
-      - echo Build started on `date`
+      - echo Training started on `date`
       - python create-model.py
-  post_build:
-    commands:
-      - echo Build completed on `date`
+      - echo Training completed on `date`
 
 artifacts:
   files:
     - cloudformation_parameters.json
-    

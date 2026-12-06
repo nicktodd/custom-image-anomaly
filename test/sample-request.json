@@ -1,0 +1,7 @@
+{
+  "seasonality": false,
+  "period": 7,
+  "eps": 0.1,
+  "min_pts": 3,
+  "data": "Sample daily metric\nThe first two lines are skipped by the predictor\nday,value\n1,11\n2,12\n3,10\n4,11\n5,12\n6,10\n7,11\n8,12\n9,10\n10,11\n11,12\n12,10\n13,11\n14,12\n15,10\n16,11\n17,12\n18,10\n19,11\n20,12\n21,50\n22,11\n23,12\n24,10\n25,11\n26,12\n27,10\n28,11\n29,12\n30,10\n31,11\n32,12\n33,10\n34,11\n35,12\n36,10\n37,11\n38,12\n39,10\n40,11\n"
+}

@@ -1,60 +1,65 @@
 AWSTemplateFormatVersion: 2010-09-09
+Description: >-
+  Deploys the anomaly detection model as a SageMaker serverless endpoint.
+  The pipeline supplies ImageUri, ModelDataUrl and ExecutionRoleArn through
+  cloudformation_parameters.json, which the training build produces.
 
 Parameters:
-  ModelName:
-    Description: Model name
+  ImageUri:
+    Description: ECR image URI, including the tag, used to serve the model
     Type: String
   ModelDataUrl:
-    Description: Location of model artefact
+    Description: S3 location of the model artefact from the training job
     Type: String
-  TrainingImage:
-    Description: The container used to train the model
+  ExecutionRoleArn:
+    Description: SageMaker execution role ARN
     Type: String
-  InstanceType:
-    Description: Instance type
+  EndpointName:
+    Description: Name of the endpoint
     Type: String
-    Default: ml.t2.xlarge
-  InstanceCount:
-    Description: Instance count
-    Type: String
+    Default: anomaly-detection
+  MemorySizeInMB:
+    Description: Memory for the serverless endpoint
+    Type: Number
+    Default: 2048
+    AllowedValues: [1024, 2048, 3072, 4096, 5120, 6144]
+  MaxConcurrency:
+    Description: Maximum concurrent invocations of the serverless endpoint
+    Type: Number
     Default: 1
-  RoleArn:
-    Description: Execution Role ARN
-    Type: String
+    MinValue: 1
 
 Resources:
+  # The Model and EndpointConfig are left unnamed on purpose. Any change to them
+  # needs a replacement, and CloudFormation cannot replace a resource that has a
+  # fixed name. Each pipeline run therefore creates a new Model and EndpointConfig,
+  # and SageMaker shifts the endpoint over to them without downtime.
   Model:
-    Type: "AWS::SageMaker::Model"
-    Properties: 
-      Containers: 
-        - 
-          Image: !Ref TrainingImage
-          ModelDataUrl: !Ref ModelDataUrl
-      ExecutionRoleArn: !Ref RoleArn
-      ModelName: !Ref ModelName
-
-  Endpoint:
-    Type: "AWS::SageMaker::Endpoint"
-    Properties: 
-      EndpointConfigName: !GetAtt EndpointConfig.EndpointConfigName
-      #Using a custom name will prevent updates with change sets
-      #EndpointName: !Ref EndpointName
+    Type: AWS::SageMaker::Model
+    Properties:
+      ExecutionRoleArn: !Ref ExecutionRoleArn
+      PrimaryContainer:
+        Image: !Ref ImageUri
+        ModelDataUrl: !Ref ModelDataUrl
 
   EndpointConfig:
-    Type: "AWS::SageMaker::EndpointConfig"
+    Type: AWS::SageMaker::EndpointConfig
     Properties:
-      ProductionVariants: 
-        -
-          ModelName: !GetAtt Model.ModelName
-          VariantName: variant-1
-          InitialInstanceCount: !Ref InstanceCount
-          InstanceType: !Ref InstanceType
-          InitialVariantWeight: 1.0
-      #Using a custom name will prevent updates with change sets
-      #EndpointConfigName: !Ref EndpointConfigName
+      ProductionVariants:
+        - ModelName: !GetAtt Model.ModelName
+          VariantName: AllTraffic
+          ServerlessConfig:
+            MemorySizeInMB: !Ref MemorySizeInMB
+            MaxConcurrency: !Ref MaxConcurrency
+
+  Endpoint:
+    Type: AWS::SageMaker::Endpoint
+    Properties:
+      EndpointName: !Ref EndpointName
+      EndpointConfigName: !GetAtt EndpointConfig.EndpointConfigName
 
 Outputs:
-  EndpointId:
-    Value: !Ref Endpoint
   EndpointName:
     Value: !GetAtt Endpoint.EndpointName
+  EndpointArn:
+    Value: !Ref Endpoint

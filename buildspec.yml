@@ -1,24 +1,38 @@
 version: 0.2
 
+# Builds the custom SageMaker image, smoke tests it, and pushes it to ECR.
+# IMAGE_REPO_URI is set on the CodeBuild project; IMAGE_TAG is passed in by the
+# pipeline (the Git commit ID), so every image can be traced back to a commit.
+
+env:
+  shell: bash
+
 phases:
   pre_build:
     commands:
-      - account=$(aws sts get-caller-identity --query Account --output text)
       - echo Logging in to Amazon ECR...
-      - aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin ${account}.dkr.ecr.us-east-1.amazonaws.com 
+      - registry="${IMAGE_REPO_URI%%/*}"
+      - aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+
   build:
     commands:
       - echo Build started on `date`
-      - echo Building the Docker image...    
-      - cd docker
-      - docker build -t anomalyimage:latest .
-      - docker tag anomalyimage:latest ${account}.dkr.ecr.us-east-1.amazonaws.com/anomalyimage:latest
-  post_build:
-    commands:
-      - echo Build completed on `date`
-      - echo Pushing the Docker image...
-      - docker push ${account}.dkr.ecr.us-east-1.amazonaws.com/anomalyimage:latest
-artifacts:
-  name: ${account}.dkr.ecr.us-east-1.amazonaws.com/anomalyimage:latest
+      - image="${IMAGE_REPO_URI}:${IMAGE_TAG}"
+      - docker build -t "$image" docker
 
-  
+      - echo Smoke testing the image before it is pushed...
+      - docker run -d --name smoke -p 8080:8080 "$image" serve
+      - |
+        for attempt in $(seq 1 30); do
+          curl -sf http://localhost:8080/ping > /dev/null && break
+          sleep 2
+        done
+      - |
+        curl -sf -X POST -H "Content-Type: application/json" \
+          --data @test/sample-request.json http://localhost:8080/invocations \
+          || { docker logs smoke; exit 1; }
+      - docker rm -f smoke
+
+      - echo Pushing the Docker image...
+      - docker push "$image"
+      - echo Build completed on `date`
